@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "moli"
+version = "0.1.0"
+description = "Measures Optimization LIbrary: batch and online decisions from label probabilities"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "src/moli/_core/LICENSE"]
+authors = [{name = "Marek Wydmuch"}]
+dependencies = ["numpy>=1.23", "scipy>=1.9", "numba>=0.58", "autograd>=1.6"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+torch = ["torch>=2"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"moli._core" = ["LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
