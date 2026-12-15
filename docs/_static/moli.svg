@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="790" height="264" viewBox="0 0 790 264" role="img" aria-labelledby="title">
+  <title id="title">MOLI with five-pointed star eyes and a smile curving into an upward arrow</title>
+  <defs>
+    <g id="letters">
+      <path d="M21 172L36 70C43 23 95 18 115 56L139 103L174 50C197 14 248 30 249 71L250 175C250 226 179 231 179 179L180 148L159 180C146 200 122 199 111 180L94 148L90 181C84 227 14 223 21 172Z"/>
+      <path d="M450 164L469 64C478 14 553 23 544 77L531 144L569 140C615 136 615 202 573 208L494 219C462 223 443 201 450 164Z"/>
+      <path d="M602 166L622 68C633 15 707 29 696 84L677 182C667 231 592 222 602 166Z"/>
+    </g>
+    <polygon id="star" points="0.00,-29.00 6.51,-8.96 27.58,-8.96 10.53,3.42 17.05,23.46 0.00,11.08 -17.05,23.46 -10.53,3.42 -27.58,-8.96 -6.51,-8.96"/>
+  </defs>
+  <g stroke="#191527" stroke-width="10" stroke-linejoin="round">
+    <use xlink:href="#letters" transform="translate(2 14)" fill="#9c7dff"/>
+    <use xlink:href="#letters" fill="#fff9e9"/>
+    <g transform="translate(351 116) rotate(-13)">
+      <path d="M-104 0H104V20A104 99 0 0 1-104 20Z" fill="#87bc00"/>
+      <ellipse rx="104" ry="99" fill="#c4ff32"/>
+      <use xlink:href="#star" fill="#191527" stroke-width="3.5" transform="translate(-37 -24) scale(.9)"/>
+      <use xlink:href="#star" fill="#191527" stroke-width="3.5" transform="translate(28 -24) scale(.9)"/>
+      <path d="M-64 12C-43 71 33 75 58 22" fill="none" stroke-width="14" stroke-linecap="round"/>
+      <path d="M40 14L64 1Q69-2 70 4L77 31Q78 37 72 34L40 21Q34 18 40 14Z" fill="#191527" stroke="none"/>
+    </g>
+    <use xlink:href="#star" transform="translate(742 46) scale(1.19)" fill="#c4ff32" stroke-width="4.5"/>
+  </g>
+</svg>
