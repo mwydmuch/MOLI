@@ -16,7 +16,7 @@ the PyPI upload job.
 
 | Field | Value |
 | --- | --- |
-| PyPI project | `moli` |
+| PyPI project | `moli-ml` |
 | GitHub owner | `mwydmuch` |
 | Repository | `MOLI` |
 | Workflow filename | `pypi-upload.yml` |

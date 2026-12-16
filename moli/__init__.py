@@ -1,6 +1,6 @@
 """Metric Optimization LIbrary for classification."""
 
-__version__ = "0.1.0"
+__version__ = "0.0.1"
 
 from . import batch, metrics
 from .batch import (

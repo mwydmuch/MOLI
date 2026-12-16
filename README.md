@@ -29,13 +29,14 @@ one label. In a CSR row, only stored entries are candidates for prediction.
 
 ### Installation
 
-From a checkout of this repository, use Python 3.10 or later.
+Install MOLI from PyPI with Python 3.10 or later.
 
 ```sh
-python -m pip install .
+python -m pip install moli-ml
 ```
 
-For PyTorch support, use `python -m pip install ".[torch]"`.
+The PyPI name is `moli-ml` and the Python import is `moli`.
+For PyTorch support, use `python -m pip install "moli-ml[torch]"`.
 
 ### Usage
 

@@ -2,15 +2,16 @@
 
 ## Installation
 
-From a checkout of the [MOLI repository](https://github.com/mwydmuch/MOLI)
-with Python 3.10 or later, run the following command.
+Install MOLI from PyPI with Python 3.10 or later.
 
 ```sh
-python -m pip install .
+python -m pip install moli-ml
 ```
 
 This installs the NumPy and SciPy CSR backends. For PyTorch tensors,
-use `python -m pip install ".[torch]"`.
+use `python -m pip install "moli-ml[torch]"`. Import the package as `moli`.
+To install from a checkout of the [MOLI repository](https://github.com/mwydmuch/MOLI),
+run `python -m pip install .` from its root.
 
 ## Predict a batch
 

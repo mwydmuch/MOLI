@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "moli"
+name = "moli-ml"
 description = "Metric Optimization LIbrary for classification"
 readme = "README.md"
 requires-python = ">=3.10"
