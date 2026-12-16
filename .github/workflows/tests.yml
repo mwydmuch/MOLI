@@ -1,0 +1,42 @@
+name: Python package
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install MOLI and test dependencies
+        run: python -m pip install ".[tests]"
+      - name: Enable the optional PyTorch backend
+        if: matrix.python-version == '3.12'
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Check the installed package
+        run: python -I -c "import moli"
+      - name: Run tests
+        run: python -m pytest
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install MOLI and documentation dependencies
+        run: python -m pip install . -r docs/requirements.txt
+      - name: Build documentation
+        run: python -m sphinx -W --keep-going -b html docs docs/_build/html
