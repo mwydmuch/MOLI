@@ -4,9 +4,9 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 import numpy as np
 from scipy.sparse import csr_matrix
 
-from ._metric_info import _for_labels
-from .confusion_matrix import calculate_confusion_matrix, calculate_tp
-from .metrics import (
+from .._metric_info import _for_labels
+from ..confusion_matrix import calculate_confusion_matrix, calculate_tp
+from ..metrics import (
     binary_balanced_accuracy_on_conf_matrix,
     binary_f1_score_on_conf_matrix,
     binary_gmean_on_conf_matrix,
@@ -17,15 +17,15 @@ from .metrics import (
     binary_recall_on_conf_matrix,
     get_metric_info,
 )
-from .numba_csr_functions import (
+from ..numba_csr_functions import (
     numba_add_to_unnormalized_confusion_matrix_csr,
     numba_calculate_prod_csr_mat_mul_ones_minus_mat,
     numba_csr_vec_mul_vec,
     numba_set_gains_csr,
     numba_sub_from_unnormalized_confusion_matrix_csr,
 )
-from .types import TORCH_AVAILABLE, DefaultAccDataDType, DenseMatrix, Matrix
-from .utils import (
+from ..types import TORCH_AVAILABLE, DefaultAccDataDType, DenseMatrix, Matrix
+from ..utils import (
     _canonical_csr,
     add_kwargs_to_signature,
     log_info,
@@ -35,7 +35,7 @@ from .utils import (
     unpack_csr_matrices,
     zeros_like,
 )
-from .weighted_prediction import predict_top_k
+from ..weighted_prediction import predict_top_k
 
 if TORCH_AVAILABLE:
     import torch
@@ -390,7 +390,7 @@ def predict_using_bc_with_0approx(
 
         .. code-block:: python
 
-            from moli.block_coordinate import predict_using_bc_with_0approx
+            from moli.batch.block_coordinate import predict_using_bc_with_0approx
             y_proba = some_model.predict_proba(X_test) # Marginal probabilities of labels, matrix of shape (n, m)
 
             # Define the binary metric function to optimize (eg. F1-score)

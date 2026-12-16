@@ -2,7 +2,10 @@ import numpy as np
 import pytest
 from scipy.sparse import csr_matrix
 
-from moli.frank_wolfe import RandomizedWeightedClassifier, find_classifier_using_fw
+from moli.batch.frank_wolfe import (
+    RandomizedWeightedClassifier,
+    find_classifier_using_fw,
+)
 from moli.metrics import hamming_loss, macro_recall, macro_recall_on_conf_matrix
 from moli.weighted_prediction import predict_optimizing_macro_recall, predict_top_k
 

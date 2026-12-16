@@ -3,22 +3,37 @@
 import numpy as np
 
 from .._metric_info import _for_labels
-from ..block_coordinate import _calculate_binary_gains
-from ..metrics import macro_f1_score
+from ..batch.block_coordinate import _calculate_binary_gains
 from .base import OnlineClassifier
 
 
 class Greedy(OnlineClassifier):
     """Choose labels by comparing positive and negative one-step utilities.
 
-    Accepts a macro score or a binary confusion-matrix callable that returns
-    a value per label. For a pooled linear-fractional score, k=1 compares
-    the exact utility of each possible single positive prediction.
+    Args:
+        metric: A MOLI macro score, a binary confusion-matrix callable
+            returning one value per label, or a corresponding ``MetricInfo``.
+            With ``k=1``, a pooled linear-fractional score is also supported.
+        k: Number of labels with the highest gains to predict per example.
+            Zero selects all candidates with nonnegative gain.
+        initial_confusion_matrix: Initial counts per label, given as one
+            nonnegative scalar or a tuple (TP, FP, FN, TN). Defaults to one
+            count per entry.
+        etu_variant: Use probabilities as fractional feedback in
+            ``predict_update``.
+        metric_kwargs: Additional keyword arguments for the metric.
+        maximize: Maximize the score if true or minimize it if false.
+            The metric supplies the default.
+        skip_tn: Skip tracking true negatives. By default the metric
+            determines whether they are needed.
+
+    Returns:
+        A Greedy classifier that infers the label count on first use.
     """
 
     def __init__(
         self,
-        metric=macro_f1_score,
+        metric,
         k=0,
         *,
         initial_confusion_matrix=1.0,

@@ -5,8 +5,8 @@ import autograd
 import numpy as np
 from scipy.sparse import csr_matrix
 
-from .confusion_matrix import calculate_confusion_matrix
-from .metrics import (
+from ..confusion_matrix import calculate_confusion_matrix
+from ..metrics import (
     binary_f1_score_on_conf_matrix,
     binary_precision_at_k_on_conf_matrix,
     binary_precision_on_conf_matrix,
@@ -28,9 +28,9 @@ from .metrics import (
     micro_precision_on_conf_matrix,
     micro_recall_on_conf_matrix,
 )
-from .numba_csr_functions import numba_predict_weighted_per_instance_csr_step
-from .types import TORCH_AVAILABLE, DefaultDataDType, DenseMatrix, DType, Matrix
-from .utils import (
+from ..numba_csr_functions import numba_predict_weighted_per_instance_csr_step
+from ..types import TORCH_AVAILABLE, DefaultDataDType, DenseMatrix, DType, Matrix
+from ..utils import (
     _canonical_csr,
     _torch_dtype,
     add_kwargs_to_signature,
@@ -39,7 +39,7 @@ from .utils import (
     ternary_search,
     uniform_search,
 )
-from .weighted_prediction import predict_weighted_per_instance
+from ..weighted_prediction import predict_weighted_per_instance
 
 if TORCH_AVAILABLE:
     import torch

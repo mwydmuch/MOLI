@@ -2,8 +2,9 @@ import numpy as np
 import pytest
 from scipy.sparse import csr_matrix
 
-from moli import block_coordinate, metrics
-from moli.block_coordinate import (
+from moli import metrics
+from moli.batch import block_coordinate
+from moli.batch.block_coordinate import (
     predict_optimizing_coverage_using_bc,
     predict_using_bc_with_0approx,
 )

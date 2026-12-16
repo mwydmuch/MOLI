@@ -16,10 +16,16 @@ METHODS = [OMMA, SOLO, Greedy, OFO]
 
 
 @pytest.mark.parametrize("method", METHODS)
+def test_metric_is_required(method):
+    with pytest.raises(TypeError, match="metric"):
+        method()
+
+
+@pytest.mark.parametrize("method", METHODS)
 @pytest.mark.parametrize("backend", BACKENDS)
 def test_stream_equals_delayed_feedback_and_reset(method, backend):
     p, y = as_backend(P, backend), as_backend(Y, backend)
-    model = method()
+    model = method(metrics.macro_f1_score)
     frozen = model.predict(p)
     assert model.n_seen == 0
     assert type(frozen) is type(p)
@@ -29,7 +35,7 @@ def test_stream_equals_delayed_feedback_and_reset(method, backend):
     assert type(result) is type(p)
     assert result.dtype == p.dtype
 
-    delayed = method()
+    delayed = method(metrics.macro_f1_score)
     for i in range(len(P)):
         x = p[i]
         pred = delayed.predict(x)
@@ -52,9 +58,9 @@ def test_stream_equals_delayed_feedback_and_reset(method, backend):
 
 @pytest.mark.parametrize("method", METHODS)
 def test_fractional_feedback_and_chunks(method):
-    learner = method(etu_variant=True)
+    learner = method(metrics.macro_f1_score, etu_variant=True)
     split = np.vstack([learner.predict_update(P[:1]), learner.predict_update(P[1:])])
-    full = method()
+    full = method(metrics.macro_f1_score)
     expected = full.predict_update(P, P.copy())
     np.testing.assert_array_equal(split, expected)
     for a, b in zip(learner.C, full.C):
@@ -63,7 +69,7 @@ def test_fractional_feedback_and_chunks(method):
 
 @pytest.mark.parametrize("method", METHODS)
 def test_invalid_stream_does_not_change_state(method):
-    model = method()
+    model = method(metrics.macro_f1_score)
     with pytest.raises(ValueError, match="y_true"):
         model.predict_update(P)
     with pytest.raises(ValueError, match="same shape"):
@@ -79,10 +85,10 @@ def test_invalid_stream_does_not_change_state(method):
     assert model.n_seen == 3
 
 
-@pytest.mark.parametrize("method", [OMMA, Greedy, SOLO])
+@pytest.mark.parametrize("method", [OMMA, Greedy])
 def test_csr_candidates_empty_rows_and_out_of_support_feedback(method):
     p = csr_matrix([[0.0, 0.0, 0.9], [0, 0, 0], [0.3, 0.5, 0.8]])
-    model = method(k=2)
+    model = method(metrics.macro_f1_score, k=2)
     result = model.predict_update(p, csr_matrix(Y))
     assert result.has_canonical_format
     np.testing.assert_array_equal(result.getnnz(axis=1), [1, 0, 2])
@@ -134,18 +140,20 @@ def test_loss_is_minimized_by_default(method):
 
 
 def test_omma_warmup_and_zero_prior():
-    np.testing.assert_array_equal(OMMA(initial_confusion_matrix=0).predict(P), P >= 0.5)
+    np.testing.assert_array_equal(
+        OMMA(metrics.macro_f1_score, initial_confusion_matrix=0).predict(P), P >= 0.5
+    )
     np.testing.assert_array_equal(
         OMMA(metrics.hamming_loss, first_update_n=1).predict(P), P >= 0.5
     )
-    model = OMMA(first_update_n=1)
+    model = OMMA(metrics.macro_f1_score, first_update_n=1)
     p = np.array([0.3, 0.3])
     np.testing.assert_array_equal(model.predict_update(p, [1, 0]), [0, 0])
     np.testing.assert_array_equal(model.predict(p), [1, 1])
 
 
 def test_greedy_f1_matches_exhaustive_search():
-    model = Greedy(initial_confusion_matrix=(2, 1, 3, 1))
+    model = Greedy(metrics.macro_f1_score, initial_confusion_matrix=(2, 1, 3, 1))
     candidates = np.array([[i, j, k] for i in (0, 1) for j in (0, 1) for k in (0, 1)])
     model.predict(P[0])  # Infer label count without consuming feedback.
     for p, y in zip(P, Y):
@@ -199,7 +207,7 @@ def test_unsupported_objectives():
     with pytest.raises(ValueError, match="F1"):
         OFO(metrics.macro_jaccard_score)
     with pytest.raises(ValueError, match="k=0"):
-        OFO(k=1)
+        OFO(metrics.macro_f1_score, k=1)
     with pytest.raises(ValueError, match="label-wise"):
         Greedy(metrics.micro_f1_score)
     with pytest.raises(ValueError, match="Instance"):
@@ -224,7 +232,7 @@ def test_weighted_candidates(method, metric):
     np.testing.assert_array_equal(pred.toarray(), [[0, 1, 0]])
 
 
-@pytest.mark.parametrize("method", [Greedy, OMMA, SOLO])
+@pytest.mark.parametrize("method", [Greedy, OMMA])
 def test_pooled_weights_require_one_value_per_label(method):
     model = method(
         metrics.class_weighted_pooled_fbeta_score,

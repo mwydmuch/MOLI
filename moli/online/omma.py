@@ -2,26 +2,44 @@
 
 import numpy as np
 
-from ..frank_wolfe import _metric_func_with_gradient_autograd
-from ..metrics import coverage_on_conf_matrix, macro_f1_score
+from ..batch.frank_wolfe import _metric_func_with_gradient_autograd
+from ..metrics import coverage_on_conf_matrix
 from .base import OnlineClassifier
 
 
 class OMMA(OnlineClassifier):
     """Use the gradient of a differentiable metric as a weighted classifier.
 
-    The default prior adds one count to each entry of each label's confusion
-    matrix. Pass a scalar or a tuple (TP, FP, FN, TN) to change it. Until
-    first_update_n examples have arrived, use a threshold of 0.5 or top-k.
+    Args:
+        metric: A differentiable MOLI score, a ``MetricInfo`` object, or an
+            Autograd-compatible callable returning a scalar from TP, FP,
+            FN and TN vectors.
+        k: Number of labels with the highest gains to predict per example.
+            Zero selects all candidates with nonnegative gain.
+        initial_confusion_matrix: Initial counts per label, given as one
+            nonnegative scalar or a tuple (TP, FP, FN, TN). Defaults to one
+            count per entry.
+        first_update_n: Number of examples to observe before using the
+            gradient. During warm-up, select the k highest probabilities or
+            use a threshold of 0.5 when k is zero.
+        lazy_update: Compute weights on demand, using just the candidates
+            of a sparse row for label-wise metrics. If false, recompute and
+            cache all weights after each update.
+        etu_variant: Use probabilities as fractional feedback in
+            ``predict_update``.
+        metric_kwargs: Additional keyword arguments for the metric.
+        maximize: Maximize the score if true or minimize it if false.
+            The metric supplies the default.
+        skip_tn: Skip tracking true negatives. By default the metric
+            determines whether they are needed.
 
-    With lazy_update=True a sparse row only needs the gradient on its
-    candidates for label-wise metrics. Pooled objectives always differentiate
-    the full confusion matrix. Eager mode caches the full rule after updates.
+    Returns:
+        An OMMA classifier that infers the label count on first use.
     """
 
     def __init__(
         self,
-        metric=macro_f1_score,
+        metric,
         k=0,
         *,
         initial_confusion_matrix=1.0,
@@ -89,6 +107,11 @@ class OMMA(OnlineClassifier):
 
     @property
     def thresholds(self):
-        """Probability where each label's current gain is zero."""
+        """Inspect the current thresholds after the first prediction or update.
+
+        Returns:
+            A NumPy vector of probabilities at which each label's gain is
+            zero, with infinity for labels whose gain has zero slope.
+        """
         a, b = self._full_weights()
         return np.divide(-b, a, out=np.full_like(a, np.inf), where=a != 0)

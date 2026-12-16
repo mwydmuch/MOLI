@@ -10,11 +10,11 @@ from moli import (
     OMMA,
     SOLO,
     Greedy,
-    block_coordinate,
     find_classifier_using_fw,
     metrics,
     predict_using_bc_with_0approx,
 )
+from moli.batch import block_coordinate
 
 P = np.array([[0.7, 0.25, 0.05], [0.2, 0.5, 0.3], [0.35, 0.4, 0.25]])
 Y = np.eye(3)
@@ -37,10 +37,8 @@ def test_partial_and_metric_kwargs_across_optimizers():
     counts = np.array([[1, 3], [2, 1], [1, 4], [4, 1]])
     assert info.on_conf_matrix(*counts) == pytest.approx((5 / 11 + 15 / 32) / 2)
     for method in (OMMA, Greedy, SOLO):
-        a = method(f2, k=1)
-        b = method(
-            metrics.macro_fbeta_score_on_conf_matrix, k=1, metric_kwargs={"beta": 2}
-        )
+        a = method(f2)
+        b = method(metrics.macro_fbeta_score_on_conf_matrix, metric_kwargs={"beta": 2})
         np.testing.assert_array_equal(a.predict_update(P, Y), b.predict_update(P, Y))
     pred, meta = predict_using_bc_with_0approx(P, f2, k=1, seed=2, return_meta=True)
     assert meta["utilities"][-1] == pytest.approx(f2(P, pred))

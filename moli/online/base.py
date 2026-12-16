@@ -63,10 +63,27 @@ def _align(row, indices, width):
 class OnlineClassifier(ABC):
     """Learn a decision rule from a stream of probability estimates.
 
-    Use predict_update for immediate feedback or predict and update separately
-    when labels arrive later. Input can be a vector or a matrix of rows.
-    The number of labels is inferred on first use. All running statistics
-    are stored in NumPy, including for tensor inputs.
+    Use ``predict_update`` for immediate feedback or ``predict`` and ``update``
+    separately when labels arrive later. The first call sets the number of
+    labels. Running statistics are stored in NumPy, including for tensor inputs.
+
+    Args:
+        metric: A MOLI score, a callable on confusion counts, or a
+            ``MetricInfo`` object supported by the chosen algorithm.
+        k: Number of labels to select per example. Zero selects every
+            candidate with nonnegative gain.
+        initial_confusion_matrix: Nonnegative initial counts per label.
+            Supply one scalar for all entries or a tuple (TP, FP, FN, TN).
+        etu_variant: Use probabilities as fractional feedback in
+            ``predict_update``.
+        metric_kwargs: Additional keyword arguments for the metric.
+        skip_tn: Skip tracking true negatives. By default the metric
+            determines whether they are needed.
+        maximize: Maximize the score if true or minimize it if false.
+            The metric supplies the default.
+
+    Returns:
+        An instance of the chosen online classifier with no feedback observed.
     """
 
     def __init__(
@@ -112,7 +129,11 @@ class OnlineClassifier(ABC):
             raise ValueError(f"Expected {self.n_labels} labels, got {width}")
 
     def reset(self):
-        """Clear feedback and return to the initial rule for the same label space."""
+        """Clear feedback and restore the initial decision rule.
+
+        Returns:
+            The classifier itself, retaining the label count and configuration.
+        """
         self.n_seen = 0
         self.n = sum(self.initial_confusion_matrix)
         if self.n_labels is not None:
@@ -156,8 +177,19 @@ class OnlineClassifier(ABC):
     def update(self, y_true: Matrix, y_pred: Matrix):
         """Learn from previously issued predictions and the feedback for them.
 
-        Pass probabilities as the first argument for fractional feedback.
-        Rows are consumed in order. This method never recomputes predictions.
+        The classifier consumes rows in order and uses the predictions as
+        supplied, even if its decision rule has changed since prediction.
+
+        Args:
+            y_true: Observed labels or fractional feedback in [0, 1], as a
+                vector of length m or a matrix of shape (n, m). Supply the
+                probabilities here for fractional updates even when
+                ``etu_variant=True``.
+            y_pred: Binary decisions for the same examples and labels, in
+                the same order as ``y_true``.
+
+        Returns:
+            The classifier itself after processing all feedback.
         """
         truth = _rows(y_true, "y_true")
         pred = _rows(y_pred, "y_pred")
@@ -169,14 +201,34 @@ class OnlineClassifier(ABC):
         return self
 
     def predict(self, y_proba: Matrix) -> Matrix:
-        """Predict with the current rule, without observing any feedback."""
+        """Predict all rows using the current rule without learning from them.
+
+        Args:
+            y_proba: Label probabilities in [0, 1], as a vector of length m
+                or a matrix of shape (n, m). For a CSR matrix only stored
+                entries are candidates, so a row may yield fewer than k labels.
+
+        Returns:
+            Binary predictions with the same shape, dtype and backend as
+            ``y_proba``. Tensor predictions stay on the input device.
+        """
         return self._predict(y_proba, None)
 
     def predict_update(self, y_proba: Matrix, y_true: Matrix | None = None) -> Matrix:
         """Predict each row before learning from it. State carries across calls.
 
-        Set etu_variant=True at construction to learn from the probabilities
-        themselves, in which case y_true is ignored and can be omitted.
+        Args:
+            y_proba: Label probabilities in [0, 1], as a vector of length m
+                or a matrix of shape (n, m). For CSR inputs only stored
+                entries are candidates.
+            y_true: Feedback for the corresponding examples and labels.
+                Required unless ``etu_variant=True``, in which case the
+                classifier ignores this argument and learns from ``y_proba``.
+
+        Returns:
+            Binary predictions with the same shape, dtype and backend as
+            ``y_proba``. Each row reflects only feedback from earlier rows
+            and previous calls.
         """
         if self.etu_variant:
             y_true = y_proba

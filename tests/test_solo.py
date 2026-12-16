@@ -27,7 +27,7 @@ def test_initial_surrogate(metric, kwargs, threshold):
 
 @pytest.mark.parametrize("as_matrix", [np.array, csr_matrix])
 def test_macro_counts_active_labels(as_matrix):
-    model = SOLO(alpha0=0.2, alpha_exp=1)
+    model = SOLO(metrics.macro_f1_score, alpha0=0.2, alpha_exp=1)
     model.predict_update(as_matrix([[0.8, 0.1]]), as_matrix([[1, 0]]))
     np.testing.assert_allclose(model.lambda_, [0.6, 0.5])
     model.predict_update(as_matrix([[0.8, 0.8]]), as_matrix([[1, 1]]))
@@ -35,15 +35,20 @@ def test_macro_counts_active_labels(as_matrix):
     np.testing.assert_allclose(model.lambda_, [0.6 + 0.2 / 3 * 0.8, 0.6])
 
 
-def test_macro_top_k_normalizes_by_running_denominator():
-    model = SOLO(k=1, alpha0=0.01, alpha_exp=0)
-    probabilities = np.array([[0.9, 0.8]])
-    prediction = model.predict_update(probabilities, np.array([[1, 0]]))
-    np.testing.assert_array_equal(prediction, [[1, 0]])
-    # F1 gains are 2*p - lambda. The first denominator grew from 4 to 6,
-    # so the second label now wins (1.1 / 4 > 1.29 / 6).
-    np.testing.assert_allclose(model.lambda_, [0.51, 0.5])
-    np.testing.assert_array_equal(model.predict(probabilities), [[0, 1]])
+def test_solo_has_no_prediction_budget():
+    with pytest.raises(TypeError, match="k"):
+        SOLO(metrics.macro_f1_score, k=1)
+    with pytest.raises(TypeError):
+        SOLO(metrics.macro_f1_score, 1)
+
+
+def test_sparse_thresholds_can_select_multiple_or_no_labels():
+    model = SOLO(metrics.macro_f1_score)
+    p = csr_matrix([[0.7, 0, 0.8], [0, 0, 0], [0, 0.1, 0]])
+    y = csr_matrix([[1, 1, 0], [0, 0, 1], [1, 0, 0]])
+    pred = model.predict_update(p, y)
+    np.testing.assert_array_equal(pred.getnnz(axis=1), [2, 0, 0])
+    np.testing.assert_allclose(model.C.fn, [2, 2, 2])
 
 
 def test_micro_residual_is_pooled_before_projection():
@@ -55,18 +60,17 @@ def test_micro_residual_is_pooled_before_projection():
     assert model.lambda_ == 1
 
 
-def test_weighted_pooled_fbeta_top_one():
+def test_weighted_pooled_fbeta_thresholds():
     model = SOLO(
         metrics.class_weighted_pooled_fbeta_score,
-        k=1,
         metric_kwargs={"beta": 2, "class_weights": np.array([1, 3, 2])},
         alpha0=0.05,
         alpha_exp=0,
     )
-    # The second class wins with 3 * (5 * 0.45 - 0.5) > 5 * 0.55 - 0.5.
+    # At lambda=0.5 the F2 threshold is 0.1 for each positive weight.
     pred = model.predict_update(csr_matrix([[0.55, 0.45, 0]]), csr_matrix([[0, 0, 1]]))
-    np.testing.assert_array_equal(pred.toarray(), [[0, 1, 0]])
-    assert model.lambda_ == pytest.approx(0.5 - 0.05 * 0.5 * (3 + 4 * 2))
+    np.testing.assert_array_equal(pred.toarray(), [[1, 1, 0]])
+    assert model.lambda_ == pytest.approx(0.5 - 0.05 * 0.5 * (1 + 3 + 4 * 2))
 
 
 def test_delayed_fractional_update_with_residual_clipping():

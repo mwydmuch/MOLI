@@ -3,7 +3,6 @@
 import numpy as np
 
 from .._metric_info import _fbeta_ratio
-from ..metrics import macro_f1_score
 from .base import OnlineClassifier
 
 
@@ -12,12 +11,24 @@ class OFO(OnlineClassifier):
 
     The threshold is (initial_a + TP) / (initial_b + 2 TP + FP + FN).
     Micro F1 pools the numerators and denominators across labels. The
-    initial counts apply per label in both cases. OFO requires k=0.
+    initial counts apply per label in both cases.
+
+    Args:
+        metric: The F1 score to optimize. Macro and binary F1 use
+            per-label thresholds. Micro F1 uses one shared threshold.
+        k: Must be zero. OFO selects labels by threshold.
+        initial_a: Nonnegative initial numerator count per label.
+        initial_b: Positive initial denominator count per label.
+        etu_variant: Use probabilities as fractional feedback in
+            ``predict_update``.
+
+    Returns:
+        An OFO classifier that infers the label count on first use.
     """
 
     def __init__(
         self,
-        metric=macro_f1_score,
+        metric,
         k=0,
         *,
         initial_a=1.0,
@@ -55,7 +66,12 @@ class OFO(OnlineClassifier):
 
     @property
     def thresholds(self):
-        """The current decision threshold for every label."""
+        """Inspect the current thresholds after the first prediction or update.
+
+        Returns:
+            A NumPy vector with one threshold per label. For micro F1,
+            every entry contains the same pooled threshold.
+        """
         return np.broadcast_to(self.a / self.b, (self.n_labels,))
 
     def _gains(self, proba, indices):

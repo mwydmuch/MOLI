@@ -15,9 +15,10 @@ tensors, install `python -m pip install ".[torch]"`.
 
 ## Online decisions
 
-Each row holds a model's estimated probabilities for one example. The
-columns must keep the same label order across calls. Use `k=0` for
-threshold decisions or a positive `k` for a fixed number of predictions.
+Choose a metric when you create an online classifier. Each row holds
+the estimated probabilities for one example. Keep the same label order
+across calls. OMMA and Greedy accept a positive `k` for a fixed prediction
+budget or `k=0` for threshold decisions. SOLO and OFO learn thresholds.
 
 ```python
 import numpy as np
@@ -77,13 +78,10 @@ ofo.predict_update(proba, labels)
 print(ofo.thresholds)  # One shared threshold for micro F1
 ```
 
-SOLO uses the algorithm called OMMALF in the experimental code. Micro
-scores use one pooled estimate. For unconstrained macro scores, each label
-has its own step counter. With F1 and similar scores, a counter advances
-when the label or its prediction is nonzero. Use `stepsize_mode="global"`
-to count every row as in the dense experiments. For macro top-k, SOLO
-ranks gains normalized by the estimated per-label denominators. This is a
-heuristic for the shared label budget.
+SOLO uses one pooled estimate for micro scores and one estimate per label
+for macro scores. Its macro step counters advance independently. With F1
+and similar scores, a counter advances when the label or its prediction is
+nonzero. Set `stepsize_mode="global"` to count every row.
 
 Online predictions preserve the input shape and backend. Tensor inputs
 use CPU NumPy state and return predictions on the original device. In
@@ -93,31 +91,51 @@ True labels outside the candidate set still contribute false negatives.
 
 ## Batch optimization
 
-For a fixed test set, block coordinate optimization uses the probabilities
-of all rows to improve a label-wise objective. With a labeled validation
-set, Frank–Wolfe learns a randomized weighted classifier you can reuse.
+Use `moli.batch` to tune thresholds or learn a randomized classifier
+on labeled validation data. For a fixed test set, block coordinate
+optimization uses the probabilities of all rows to improve a label-wise
+objective.
+
+### Threshold tuning
+
+`find_thresholds` searches the distinct validation scores, grouping ties
+so equal probabilities always get the same decision. Macro scores give
+one threshold per label. Micro scores give a single shared threshold.
+A probability equal to its threshold is positive.
 
 ```python
-from moli import find_classifier_using_fw, predict_top_k, predict_using_bc_with_0approx
+from moli.batch import find_thresholds, predict_with_thresholds
+
+# Use the earlier examples as validation data and predict on a new row.
+thresholds = find_thresholds(labels, proba, metrics.macro_f1_score)
+new_proba = np.array([[0.1, 0.2, 0.7]])
+future = predict_with_thresholds(new_proba, thresholds)
+```
+
+### Block coordinate optimization and Frank–Wolfe
+
+```python
+from moli import predict_top_k
+from moli.batch import find_classifier_using_fw, predict_using_bc_with_0approx
 
 baseline = predict_top_k(proba, k=1)
 batch = predict_using_bc_with_0approx(proba, metrics.macro_f1_score, k=1, seed=7)
 
-# Here proba and labels serve as a small validation set.
 classifier = find_classifier_using_fw(
     labels, proba, metrics.micro_f1_score, k=1, alpha_search_algo="ternary"
 )
-future = classifier.predict(np.array([[0.1, 0.2, 0.7]]), seed=7)
+future = classifier.predict(new_proba, seed=7)
 ```
 
 ## Metrics and migration from xCOLUMNs
 
-Replace the `xcolumns` prefix with `moli` in imports. The
-[metrics](moli/metrics.py), [confusion matrix](moli/confusion_matrix.py),
-[weighted prediction](moli/weighted_prediction.py),
-[block coordinate](moli/block_coordinate.py) and
-[Frank–Wolfe](moli/frank_wolfe.py) modules retain their specialized functions
-and custom metric entry points.
+The [block coordinate](moli/batch/block_coordinate.py) and
+[Frank–Wolfe](moli/batch/frank_wolfe.py) modules now live under
+`moli.batch`. For example, import specialized functions from
+`moli.batch.block_coordinate` or `moli.batch.frank_wolfe`.
+For [metrics](moli/metrics.py), [confusion matrices](moli/confusion_matrix.py)
+and [weighted prediction](moli/weighted_prediction.py), replace the
+`xcolumns` prefix with `moli`.
 
 Use a score such as `metrics.macro_f1_score` for evaluation and optimization.
 Its `_on_conf_matrix` counterpart also works in optimizers. MOLI infers the

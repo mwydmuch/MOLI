@@ -2,41 +2,51 @@
 
 import numpy as np
 
-from ..metrics import macro_f1_score
 from .base import OnlineClassifier
 
 
 class SOLO(OnlineClassifier):
-    """Track a linear-fractional metric's optimal value online.
+    """Learn a decision threshold for a linear-fractional metric.
 
-    The metric supplies the coefficients of N / D, for example F1,
-    F-beta, Jaccard, precision or recall. A custom objective can supply
-    these through ``MetricInfo(fractional=LinearFractional(...), ...)``.
-    After observing a prediction's confusion matrix Δ, SOLO adds
-    ``alpha * (N(Δ) - lambda_ * D(Δ))`` to ``lambda_`` and projects it
-    onto the requested interval.
+    After observing the confusion entries Δ for one example, SOLO adds
+    ``alpha * (N(Δ) - lambda_ * D(Δ))`` to the current estimate of N / D
+    and projects it onto the requested interval. Micro and pooled metrics
+    use one estimate. Macro metrics use one estimate per label.
 
-    Micro and pooled metrics use one scalar estimate. Macro metrics use
-    one estimate per label. For macro top-k, a heuristic divides each
-    gain by the estimated denominator raised to ``denom_power`` (set to
-    zero to disable it). The denominator uses rates by default, with
-    ``denom_smooth`` added before flooring at ``denom_eps``.
+    Args:
+        metric: A linear-fractional score such as macro F1, micro Jaccard,
+            precision or recall. For a custom ratio, supply a
+            ``MetricInfo`` with ``LinearFractional`` coefficients.
+        lambda0: Initial estimate of the ratio, clipped to the bounds.
+        lambda_min: Lower bound on each estimate.
+        lambda_max: Upper bound on each estimate.
+        alpha0: Numerator of the step size
+            ``alpha0 / (alpha_t_multiplier * (t + alpha_offset))**alpha_exp``.
+        alpha_exp: Exponent controlling step size decay.
+        alpha_offset: Offset added to the step counter.
+        alpha_t_multiplier: Positive scale applied to the shifted counter.
+        stepsize_mode: Use ``"global"`` to count examples, or ``"per_label"``
+            to count updates separately for each label. The latter is the
+            default for macro scores. For metrics without true-negative
+            terms or constants, a label's counter advances when its target
+            or prediction is nonzero. Pooled scores require ``"global"``.
+        phi_clip: Optional bound on the absolute residual before scaling.
+        first_update_n: First example eligible for an update, counted from
+            one. Zero starts updating immediately.
+        initial_confusion_matrix: One pseudocount or four counts in TP, FP,
+            FN, TN order for the running statistics. The ratio estimate
+            starts at ``lambda0`` independently of these counts.
+        etu_variant: Use probabilities as fractional targets in
+            ``predict_update`` when true labels are unavailable.
+        metric_kwargs: Optional metric arguments such as ``beta`` for F-beta.
 
-    The step size is ``alpha0 / (alpha_t_multiplier * (t + alpha_offset))**alpha_exp``.
-    By default t counts examples (``stepsize_mode="global"``), except for
-    unconstrained macro metrics, where it counts updates per label
-    (``"per_label"``). For objectives with no true-negative term or constants,
-    those counts advance only when the label or its prediction is nonzero,
-    for dense and CSR input alike.
-
-    Set ``first_update_n`` to delay learning until a given example (starting
-    at 1). Set ``phi_clip`` to cap the residual's magnitude before scaling.
+    Returns:
+        A SOLO classifier that selects labels with nonnegative gain.
     """
 
     def __init__(
         self,
-        metric=macro_f1_score,
-        k=0,
+        metric,
         *,
         lambda0=0.5,
         lambda_min=0.0,
@@ -48,17 +58,12 @@ class SOLO(OnlineClassifier):
         stepsize_mode=None,
         phi_clip=None,
         first_update_n=0,
-        denom_use_rates=True,
-        denom_eps=1e-8,
-        denom_power=1.0,
-        denom_smooth=0.0,
         initial_confusion_matrix=1.0,
         etu_variant=False,
         metric_kwargs=None,
     ):
         super().__init__(
             metric,
-            k,
             initial_confusion_matrix=initial_confusion_matrix,
             etu_variant=etu_variant,
             metric_kwargs=metric_kwargs,
@@ -68,7 +73,7 @@ class SOLO(OnlineClassifier):
             raise ValueError("SOLO requires a linear-fractional metric")
         self._macro = self.metric_info.average in ("macro", "binary")
         if stepsize_mode is None:
-            stepsize_mode = "per_label" if self._macro and k == 0 else "global"
+            stepsize_mode = "per_label" if self._macro else "global"
         if stepsize_mode not in ("global", "per_label"):
             raise ValueError("stepsize_mode must be 'global' or 'per_label'")
         if stepsize_mode == "per_label" and not self._macro:
@@ -86,10 +91,6 @@ class SOLO(OnlineClassifier):
             raise ValueError("first_update_n must be a non-negative integer")
         if phi_clip is not None and (not np.isfinite(phi_clip) or phi_clip <= 0):
             raise ValueError("phi_clip must be positive")
-        normalization = (denom_eps, denom_power, denom_smooth)
-        if not np.isfinite(normalization).all() or denom_eps <= 0:
-            raise ValueError("Denominator settings must be finite with denom_eps > 0")
-
         self.lambda0 = float(np.clip(lambda0, lambda_min, lambda_max))
         self.lambda_min = lambda_min
         self.lambda_max = lambda_max
@@ -100,11 +101,6 @@ class SOLO(OnlineClassifier):
         self.stepsize_mode = stepsize_mode
         self.phi_clip = phi_clip
         self.first_update_n = first_update_n
-        self.denom_use_rates = denom_use_rates
-        self.denom_eps = denom_eps
-        self.denom_power = denom_power
-        self.denom_smooth = denom_smooth
-
         # A true negative may contribute even for labels absent from a CSR row.
         f = self._fraction
         self._active_only = not (
@@ -132,7 +128,12 @@ class SOLO(OnlineClassifier):
 
     @property
     def thresholds(self):
-        """Return the probability where each label's current gain is zero."""
+        """Get the current decision boundaries.
+
+        Returns:
+            A NumPy vector of probabilities where the gain for each label
+            is zero, with infinity for labels whose gain has zero slope.
+        """
         a, b = self._weights(slice(None))
         return np.divide(-b, a, out=np.full_like(a, np.inf), where=a != 0)
 
@@ -142,15 +143,7 @@ class SOLO(OnlineClassifier):
 
     def _gains(self, proba, indices):
         a, b = self._weights(indices)
-        gains = a * proba + b
-        if self._macro and self.k > 0 and self.denom_power != 0:
-            counts = (c[indices] for c in self.C)
-            denom = self._dot(self._B, counts, indices)
-            if self.denom_use_rates:
-                denom /= max(self.n, 1.0)
-            denom += self._fraction.b0 + self.denom_smooth
-            gains /= np.maximum(denom, self.denom_eps) ** self.denom_power
-        return gains
+        return a * proba + b
 
     def _update(self, y_true, y_pred, indices):
         if self.n_seen < self.first_update_n:
