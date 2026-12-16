@@ -21,6 +21,12 @@ dependencies = [
 tests = ["pytest"]
 torch = ["torch"]
 
+[project.urls]
+Repository = "https://github.com/mwydmuch/MOLI"
+Documentation = "https://github.com/mwydmuch/MOLI/tree/master/docs"
+"Usage guide" = "https://github.com/mwydmuch/MOLI/blob/master/short_usage_guide.ipynb"
+Issues = "https://github.com/mwydmuch/MOLI/issues"
+
 [tool.setuptools.dynamic]
 version = {attr = "moli.__version__"}
 

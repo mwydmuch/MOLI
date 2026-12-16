@@ -1,167 +1,193 @@
-# <img src="docs/_static/moli.svg" alt="MOLI" width="360">
+[![Tests and docs](https://github.com/mwydmuch/MOLI/actions/workflows/tests.yml/badge.svg)](https://github.com/mwydmuch/MOLI/actions/workflows/tests.yml)
+[![Pre-commit checks](https://github.com/mwydmuch/MOLI/actions/workflows/pre-commit.yml/badge.svg)](https://github.com/mwydmuch/MOLI/actions/workflows/pre-commit.yml)
+[![Code style: Black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
-**MOLI (Metric Optimization LIbrary)** is the new version of [xCOLUMNs](https://github.com/mwydmuch/xCOLUMNs),
-a Python library for optimizing classification metrics.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mwydmuch/MOLI/master/docs/_static/moli.png" alt="MOLI" width="360">
+</p>
 
-MOLI uses the label probabilities from a trained model to choose predictions
-that optimize a metric such as macro F1 or precision at k. You can change
-the metric without retraining the model.
+# MOLI · Metric Optimization LIbrary
 
-## Installation
+MOLI is the successor to [xCOLUMNs](https://github.com/mwydmuch/xCOLUMNs).
+It turns a classifier's label probabilities into predictions that optimize a
+chosen metric. You can change the decision rule without retraining the model.
 
-From a checkout with Python 3.10 or later, run `python -m pip install .`.
-NumPy arrays and SciPy CSR matrices work out of the box. For PyTorch
-tensors, install `python -m pip install ".[torch]"`.
+For example, a news site might show the two most likely tags for each
+article. That works well for precision at two, but a rare tag might never
+make the list. With the same probabilities and the same two slots, you can
+optimize macro F1 to give each tag equal weight.
 
-## Online decisions
+MOLI supports NumPy arrays, SciPy CSR matrices for large label spaces and
+optional PyTorch tensors. Each row represents one example and each column
+one label. In a CSR row, only stored entries are candidates for prediction.
 
-Choose a metric when you create an online classifier. Each row holds
-the estimated probabilities for one example. Keep the same label order
-across calls. OMMA and Greedy accept a positive `k` for a fixed prediction
-budget or `k=0` for threshold decisions. SOLO and OFO learn thresholds.
+[Short usage notebook](https://github.com/mwydmuch/MOLI/blob/master/short_usage_guide.ipynb)
+· [Documentation](https://github.com/mwydmuch/MOLI/tree/master/docs)
+· [Papers](https://github.com/mwydmuch/MOLI/blob/master/docs/intro/overview.md#papers)
+
+## Quick start
+
+### Installation
+
+From a checkout of this repository, use Python 3.10 or later.
+
+```sh
+python -m pip install .
+```
+
+For PyTorch support, use `python -m pip install ".[torch]"`.
+
+### Usage
+
+Here the first tag has the highest probability for every article. Compare
+top one with a decision rule that takes all three tags into account when
+optimizing macro F1. Both methods have one slot per article.
 
 ```python
 import numpy as np
-from moli import OMMA, metrics
+from moli import batch, metrics, predict_top_k
 
-proba = np.array([[0.80, 0.10, 0.10],
-                  [0.20, 0.35, 0.45],
-                  [0.10, 0.75, 0.15]])
-labels = np.array([[1, 0, 0],
-                   [0, 0, 1],
-                   [0, 1, 0]])
+proba = np.array([
+    [0.90, 0.05, 0.05],
+    [0.80, 0.12, 0.08],
+    [0.65, 0.60, 0.05],
+    [0.55, 0.45, 0.05],
+    [0.62, 0.08, 0.54],
+    [0.45, 0.05, 0.38],
+])
+metric = metrics.macro_f1_score
+baseline = predict_top_k(proba, k=1)
+pred = batch.predict_using_bc_with_0approx(proba, metric, k=1, seed=7)
 
-model = OMMA(metrics.macro_f1_score, k=1)
-pred = model.predict_update(proba, labels)
-print(metrics.macro_f1_score(labels, pred))
+print(baseline.sum(axis=0))  # [6. 0. 0.]
+print(pred.sum(axis=0))      # [2. 2. 2.]
 ```
 
-`predict_update` predicts the first row, learns from its feedback, and
-then moves to the next row. It preserves state between calls, so splitting
-a stream into chunks gives the same decisions. The label count is inferred
-on first use. Call `model.reset()` to start over with the same label space.
+The optimizer uses only the probabilities. Once you have the true labels,
+evaluate the predictions with `metric(y_true, pred)`. The
+[usage notebook](https://github.com/mwydmuch/MOLI/blob/master/short_usage_guide.ipynb)
+compares all methods on held-out examples.
 
-When feedback arrives later, keep the prediction you issued and use it
-in the update. Calling `predict` alone leaves the learned state unchanged.
+## Batch methods
 
-```python
-p = np.array([0.6, 0.1, 0.3])
-decision = model.predict(p)
-# Later, when the true labels arrive
-model.update(np.array([1, 0, 0]), decision)
-assert model.n_seen == 4
-```
+### Instance-wise weighted prediction
 
-When labels are unavailable, `etu_variant=True` tells `predict_update` to
-use the probabilities themselves as fractional feedback. With the separate
-`update` method, pass the feedback explicitly as `model.update(p, decision)`.
+`moli.weighted_prediction` scores each label independently using a slope and
+an intercept applied to its probability. Select the `k` highest scores or use
+a threshold. The module includes rules for precision at k, propensity-scored
+precision, macro recall and macro balanced accuracy.
 
-| Method | Decision rule | Supported objectives |
-| --- | --- | --- |
-| `OMMA` | Linearize the metric at the current confusion matrix | Differentiable scalar metrics, including micro, macro and pooled scores |
-| `SOLO` | Track the numerator-to-denominator ratio online | F1, F-beta, Jaccard, precision, recall and custom linear-fractional scores |
-| `Greedy` | Compare the expected score after each possible decision | Binary and macro metrics, plus pooled linear-fractional metrics for `k=1` |
-| `OFO` | Estimate F1 thresholds from accumulated positives | Macro or micro F1 with `k=0` |
+### Block coordinate ascent and descent
 
-```python
-from functools import partial
-from moli import Greedy, OFO, SOLO
+When the entire test set is available, `batch.predict_using_bc_with_0approx`
+revisits one row at a time to improve the estimated objective for the whole
+set. It supports label-wise metrics such as macro F1 and Hamming loss.
+The quick start above uses this method.
 
-f2 = partial(metrics.macro_fbeta_score, beta=2)
-solo = SOLO(f2, etu_variant=True)
-pred = solo.predict_update(proba)
-print(solo.lambda_)  # One estimate per label
+> Erik Schultheis, Marek Wydmuch, Wojciech Kotłowski, Rohit Babbar and Krzysztof Dembczyński.
+> [Generalized test utilities for long-tail performance in extreme multi-label classification](https://arxiv.org/abs/2311.05081). NeurIPS 2023.
 
-greedy = Greedy(metrics.macro_balanced_accuracy, k=1)
-ofo = OFO(metrics.micro_f1_score)
-ofo.predict_update(proba, labels)
-print(ofo.thresholds)  # One shared threshold for micro F1
-```
+### Frank–Wolfe
 
-SOLO uses one pooled estimate for micro scores and one estimate per label
-for macro scores. Its macro step counters advance independently. With F1
-and similar scores, a counter advances when the label or its prediction is
-nonzero. Set `stepsize_mode="global"` to count every row.
+When future examples arrive separately, `batch.find_classifier_using_fw`
+fits a randomized mixture of weighted classifiers on labeled validation
+data. Reuse the classifier with `predict` on new probabilities.
 
-Online predictions preserve the input shape and backend. Tensor inputs
-use CPU NumPy state and return predictions on the original device. In
-both online and batch prediction, CSR rows restrict the candidate set to
-stored entries. A row with fewer than `k` candidates returns all of them.
-True labels outside the candidate set still contribute false negatives.
-
-## Batch optimization
-
-Use `moli.batch` to tune thresholds or learn a randomized classifier
-on labeled validation data. For a fixed test set, block coordinate
-optimization uses the probabilities of all rows to improve a label-wise
-objective.
+> Erik Schultheis, Wojciech Kotłowski, Marek Wydmuch, Rohit Babbar, Strom Borman and Krzysztof Dembczyński.
+> [Consistent algorithms for multi-label classification with macro-at-k metrics](https://arxiv.org/abs/2401.16594). ICLR 2024.
 
 ### Threshold tuning
 
-`find_thresholds` searches the distinct validation scores, grouping ties
-so equal probabilities always get the same decision. Macro scores give
-one threshold per label. Micro scores give a single shared threshold.
-A probability equal to its threshold is positive.
+`batch.find_thresholds` learns one cutoff per label for macro metrics or
+a shared cutoff for micro metrics. A probability equal to its cutoff
+selects the label. The number of predictions can vary from row to row.
 
 ```python
-from moli.batch import find_thresholds, predict_with_thresholds
+# Use the six articles as labeled validation data for both methods.
+labels = np.array([
+    [1, 0, 0], [1, 0, 0], [1, 1, 0],
+    [0, 1, 0], [1, 0, 1], [0, 0, 1],
+])
+new_proba = np.array([[0.55, 0.12, 0.48]])
 
-# Use the earlier examples as validation data and predict on a new row.
-thresholds = find_thresholds(labels, proba, metrics.macro_f1_score)
-new_proba = np.array([[0.1, 0.2, 0.7]])
-future = predict_with_thresholds(new_proba, thresholds)
-```
-
-### Block coordinate optimization and Frank–Wolfe
-
-```python
-from moli import predict_top_k
-from moli.batch import find_classifier_using_fw, predict_using_bc_with_0approx
-
-baseline = predict_top_k(proba, k=1)
-batch = predict_using_bc_with_0approx(proba, metrics.macro_f1_score, k=1, seed=7)
-
-classifier = find_classifier_using_fw(
-    labels, proba, metrics.micro_f1_score, k=1, alpha_search_algo="ternary"
+classifier = batch.find_classifier_using_fw(
+    labels, proba, metric, k=1, alpha_search_algo="ternary"
 )
-future = classifier.predict(new_proba, seed=7)
+one_tag = classifier.predict(new_proba, seed=7)
+
+cutoffs = batch.find_thresholds(labels, proba, metric)
+any_tags = batch.predict_with_thresholds(new_proba, cutoffs)
 ```
+
+## Online methods
+
+Choose a metric when you create an online classifier. Each call to
+`predict_update` predicts a row before learning from its labels, then moves
+to the next row. The classifier keeps its state across calls.
+
+```python
+from moli.online import OMMA, SOLO
+
+omma = OMMA(metric, k=1)
+stream_pred = omma.predict_update(proba, labels)
+
+# When feedback arrives later, keep the exact prediction you issued.
+solo = SOLO(metric)
+issued = solo.predict(new_proba)
+solo.update(np.array([[1, 0, 1]]), issued)
+```
+
+### Online Metric Maximization Algorithm (OMMA)
+
+OMMA uses the gradient of a differentiable metric at the current confusion
+matrix to update its decision rule. Use a positive `k` for a fixed number
+of labels per example or `k=0` for threshold decisions.
+
+> Wojciech Kotłowski, Marek Wydmuch, Erik Schultheis, Rohit Babbar and Krzysztof Dembczyński.
+> [A General Online Algorithm for Optimizing Complex Performance Metrics](https://proceedings.mlr.press/v235/kotlowski24a.html). ICML 2024.
+
+### Stochastic Online Linear-fractional Optimization (SOLO)
+
+SOLO learns thresholds for ratios such as F1, F-beta and Jaccard. It tracks
+one estimate per label for macro scores and one pooled estimate for micro
+scores. It does not take a prediction budget.
+
+> Wojciech Kotłowski, Marek Wydmuch and Krzysztof Dembczyński.
+> [Online Maximization of Non-Decomposable Test and Population Utilities](https://openreview.net/forum?id=IT4rHivVsd). NeurIPS 2026.
+
+### Greedy and OFO
+
+- `Greedy` compares the expected utility of positive and negative decisions.
+  It supports binary and macro metrics, plus pooled ratios with `k=1`.
+- `OFO` learns F1 thresholds from accumulated counts. Use macro F1 for
+  label-specific thresholds or micro F1 for one shared threshold.
+
+See the [online guide](https://github.com/mwydmuch/MOLI/blob/master/docs/api/online.md)
+for delayed feedback, fractional targets and resetting a stream.
 
 ## Metrics and migration from xCOLUMNs
 
-The [block coordinate](moli/batch/block_coordinate.py) and
-[Frank–Wolfe](moli/batch/frank_wolfe.py) modules now live under
-`moli.batch`. For example, import specialized functions from
-`moli.batch.block_coordinate` or `moli.batch.frank_wolfe`.
-For [metrics](moli/metrics.py), [confusion matrices](moli/confusion_matrix.py)
-and [weighted prediction](moli/weighted_prediction.py), replace the
-`xcolumns` prefix with `moli`.
+Use the same score for optimization and evaluation. MOLI infers the
+averaging rule, optimization direction and other settings from built-in
+metrics. The [metrics guide](https://github.com/mwydmuch/MOLI/blob/master/docs/api/metrics.md)
+explains how to bind parameters and define custom objectives.
 
-Use a score such as `metrics.macro_f1_score` for evaluation and optimization.
-Its `_on_conf_matrix` counterpart also works in optimizers. MOLI infers the
-averaging rule, binary component, optimization direction, need for true
-negatives and, where applicable, ratio coefficients. Inspect these with
-`metrics.get_metric_info(score)`. Use a keyword partial or
-`metric_kwargs={"beta": 2}` to bind parameters. F-beta consistently weights
-false negatives by β², including for non-unit β where the old binary and
-pooled implementations differed.
+Replace the `xcolumns` prefix with `moli` for metrics, confusion matrices
+and weighted prediction. Block coordinate and Frank–Wolfe functions now live
+in `moli.batch.block_coordinate` and `moli.batch.frank_wolfe`.
 
-Custom functions take `(tp, fp, fn, tn)`. For block coordinate optimization
-and Greedy, return one value per label. For OMMA and Frank–Wolfe, return a
-differentiable scalar. Use `metrics.MetricInfo` to describe a loss or to
-provide `metrics.LinearFractional` coefficients for SOLO.
+## Repository structure
 
-```python
-def error(tp, fp, fn, tn):
-    return fp + fn
+- `moli/` contains metrics, prediction rules and the `batch` and `online` packages.
+- `short_usage_guide.ipynb` walks through a complete multi-label example.
+- `docs/` contains the Sphinx guides and API reference.
+- `tests/` contains self-contained tests for the supported backends.
 
-loss = metrics.MetricInfo(error, average="binary", maximize=False, skip_tn=True)
-pred = Greedy(loss).predict(proba)
-```
+## Development and contributing
 
-## Development
-
-Run `python -m pip install -e ".[tests]"` and `python -m pytest`. The tests
-generate their own data and exercise PyTorch when available. Set
-`MOLI_NUMBA_CACHE=1` to cache compiled sparse kernels or
-`MOLI_NUMBA_PARALLEL=1` to enable parallel sparse prediction.
+Install with `python -m pip install -e ".[tests]"` and run `python -m pytest`.
+The tests also exercise PyTorch when installed. See the
+[documentation build instructions](https://github.com/mwydmuch/MOLI/blob/master/docs/README.md)
+to preview the guides. Contributions and [issue reports](https://github.com/mwydmuch/MOLI/issues)
+are welcome. Maintainers can follow the
+[release guide](https://github.com/mwydmuch/MOLI/blob/master/.github/RELEASING.md).

@@ -352,13 +352,13 @@ def predict_using_bc_with_0approx(
     matrix of conditional probabilities estimates of labels :math:`\boldsymbol{H}`, (**y_proba**),
     where each element :math:`\eta_{ij} = P(y_j|x_i)`
     is the probability of the label :math:`j` for the instance :math:`i`.
-    It uses block coordinate ascent/descent with 0-th order approximation of Expected Test Utlity (ETU) objective
-    optimizing a given metric, that decomposes into a sum/mean of binary metrics for each label:
+    It uses block coordinate ascent/descent with a zeroth-order approximation of expected test utility
+    for a sum or mean of binary metrics. For a sum the objective is
 
     .. math::
-        \text{metric}(\boldsymbol{C}) = \sum_{j=1}^{m} \text{or} \prod_{j=1}^{m} \text{binary_metric}(\text{TP}_j, \text{FP}_j, \text{FN}_j, \text{TN}_j)
+        \text{metric}(\boldsymbol{C}) = \sum_{j=1}^{m} \text{binary_metric}(\text{TP}_j, \text{FP}_j, \text{FN}_j, \text{TN}_j)
 
-    The algorithm iterate over instances. It changes the predictions for the one that optimizes the metric the most for one instance at a time.
+    Each step optimizes one row of predictions with all other rows held fixed.
     The algorithm stops when the improvement of the metric is smaller than the given **tolerance** or the maximum number of iterations **max_iters** is reached.
 
     Args:
@@ -383,7 +383,9 @@ def predict_using_bc_with_0approx(
         verbose: Whether to print the progress.
 
     Returns:
-        The predicted labels matrix of shape (n, m): the shape and type of the matrix is the same as **y_proba**. If **return_meta** is True, additionally, a dictionary is returned, that contains the time taken to calculate the prediction, the number of iterations, and expected performance at each iteration.
+        Predictions with the shape and backend of **y_proba**.
+        With ``return_meta=True``, also returns a dictionary containing
+        elapsed time, iteration count and estimated utilities.
 
     Example:
         Example of maximizing macro-averaged F1 score using block coordinate ascent algorithm:

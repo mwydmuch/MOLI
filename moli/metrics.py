@@ -48,12 +48,11 @@ def check_if_y_pred_at_k(y_pred: Matrix, k: int) -> bool:
 
 def make_macro_metric_on_conf_matrix(binary_metric: Callable, name: str) -> Callable:
     """
-    This is a factory function to create a macro-averaged metric
-    from a binary metric defined on confusion matrix: binary_metric(tp, fp, fn, tn, **kwargs).
+    Create a metric that averages binary scores over labels.
 
     Args:
-        binary_metric: binary metric defined on confusion matrix
-        name: name of the metric to be used in the docstring
+        binary_metric: A function of ``(tp, fp, fn, tn)`` returning one score per label.
+        name: Name of the metric in the generated docstring.
 
     Returns:
         The function calculating the macro-averaged metric defined on a confusion matrix.
@@ -85,12 +84,11 @@ def make_micro_metric_on_conf_matrix(
     binary_metric: Callable, metric_name: str
 ) -> Callable:
     """
-    This is a factory function to create a micro-averaged metric
-    from a binary metric defined on confusion matrix: binary_metric(tp, fp, fn, tn, **kwargs).
+    Create a metric that pools confusion entries before scoring.
 
     Args:
-        binary_metric: binary metric defined on confusion matrix
-        name: name of the metric to be used in the docstring
+        binary_metric: A function of ``(tp, fp, fn, tn)`` returning one score per label.
+        metric_name: Name of the metric in the generated docstring.
 
     Returns:
         The function calculating the micro-averaged metric defined on a confusion matrix.
@@ -122,14 +120,12 @@ def make_metric_on_y_true_and_y_pred(
     metric_on_conf_matrix: Callable, metric_name: str, skip_tn: bool | None = None
 ) -> Callable:
     """
-    This is a factory function to create
-    a metric calculated on true and predicted labels: metric(y_true, y_pred, **kwargs)
-    from metric calculated on confusion matrix: metric(tp, fp, fn, tn, **kwargs).
+    Create a score on label matrices from a confusion-matrix metric.
 
     Args:
-        metric_on_conf_matrix: metric calculated on confusion matrix
-        metric_name: name of the metric to be used in the docstring
-        skip_tn: whether to skip true negatives
+        metric_on_conf_matrix: A function of ``(tp, fp, fn, tn)``.
+        metric_name: Name of the metric in the generated docstring.
+        skip_tn: Whether to skip true negatives.
 
     Returns:
         Function calculating the metric calculated on true and predicted labels
@@ -152,7 +148,7 @@ def make_metric_on_y_true_and_y_pred(
     metric_on_y_true_and_y_pred.__doc__ = f"""
     Calculates {metric_name} metric from the given true and predicted labels.
 
-    See :func:`{metric_on_conf_matrix.__name__}` for definition.
+    See :func:`{(info.binary or metric_on_conf_matrix).__name__}` for the underlying score.
     """
 
     metric_on_y_true_and_y_pred.metric_info = replace(info, skip_tn=skip_tn)
@@ -165,13 +161,11 @@ def make_instance_metric_on_y_true_and_y_pred(
     binary_metric: Callable, metric_name: str, skip_tn: bool = False
 ) -> Callable:
     """
-    This is a factory function to create
-    an instance-wise metric calculated on true and predicted labels: metric(y_true, y_pred, **kwargs)
-    from a binary metric defined on confusion matrix: binary_metric(tp, fp, fn, tn, **kwargs).
+    Create a score that averages a binary metric over examples.
 
     Args:
-        binary_metric: binary metric defined on confusion matrix
-        metric_name: name of the metric to be used in the docstring
+        binary_metric: A function of ``(tp, fp, fn, tn)`` returning one score per label.
+        metric_name: Name of the metric in the generated docstring.
 
     Returns:
         Function calculating the metric on true and predicted labels
@@ -203,14 +197,12 @@ def make_tail_instance_metric_on_y_true_and_y_pred(
     binary_metric: Callable, metric_name: str, skip_tn: bool = False
 ) -> Callable:
     """
-    This is a factory function to create
-    a tail instance-wise metric calculated on true and predicted labels: metric(y_true, y_pred, **kwargs)
-    from a binary metric defined on confusion matrix: binary_metric(tp, fp, fn, tn, **kwargs).
+    Create an instance-wise score restricted to infrequent true labels.
 
     Args:
-        binary_metric: binary metric defined on confusion matrix
-        metric_name: name of the metric to be used in the docstring
-        skip_tn: whether to skip true negatives
+        binary_metric: A function of ``(tp, fp, fn, tn)`` returning one score per label.
+        metric_name: Name of the metric in the generated docstring.
+        skip_tn: Whether to skip true negatives.
 
     Returns:
         Function calculating the tail instance-wise metric on true and predicted labels
@@ -305,7 +297,7 @@ def label_counts(y: Matrix) -> DenseMatrix:
         y: The binary labels matrix.
 
     Returns:
-        An vector the count of label occurrences.
+        A vector of label counts.
     """
     if len(y.shape) > 2:
         raise ValueError("y must be a binary matrix")
@@ -317,13 +309,13 @@ def label_counts(y: Matrix) -> DenseMatrix:
 
 def label_priors(y: Matrix) -> DenseMatrix:
     """
-    Calculates prior probablity of each label.
+    Calculates prior probability of each label.
 
     Args:
         y: The binary labels matrix.
 
     Returns:
-        An vector the label priors.
+        A vector of label priors.
     """
     counts = label_counts(y)
     priors = counts / y.shape[0]
@@ -333,13 +325,13 @@ def label_priors(y: Matrix) -> DenseMatrix:
 
 def inverse_label_priors(y: Matrix) -> DenseMatrix:
     """
-    Calculates inverse of prior probablity of each label.
+    Calculates inverse of prior probability of each label.
 
     Args:
         y: The binary labels matrix.
 
     Returns:
-        An vector the inverse label priors.
+        A vector of inverse label priors.
     """
     return 1.0 / label_priors(y)
 
@@ -352,10 +344,10 @@ def jpv_propensities(y: Matrix, a: float = 0.55, b: float = 1.5) -> DenseMatrix:
     .. math::
 
         c = (\\log n - 1)(b + 1)^a \\,, \\
-        p_j = \\frac{1}{1 + c(n_l + b)^{-a}} \\,,
+        p_j = \\frac{1}{1 + c(n_j + b)^{-a}} \\,,
 
-    where :math:`n` is total number of data points, :math:`n_j` is total number of data points for
-    and :math:`a` and :math:`b` are dataset specific parameters.
+    Here :math:`n` counts all examples, :math:`n_j` counts examples with label
+    :math:`j`, and :math:`a` and :math:`b` are dataset-specific parameters.
 
     Args:
         y: The binary labels matrix.
@@ -369,23 +361,23 @@ def jpv_propensities(y: Matrix, a: float = 0.55, b: float = 1.5) -> DenseMatrix:
             - 1.5: otherwise
 
     Returns:
-        An vector the label propensities.
+        A vector of label propensities.
     """
     return 1.0 / jpv_inverse_propensities(y, a, b)
 
 
 def jpv_inverse_propensities(y: Matrix, a: float = 0.55, b: float = 1.5) -> DenseMatrix:
     """
-    Calculate inverse propensities of labels an empirical model proposed in Jain et al. 2016.
+    Calculate inverse label propensities using an empirical model proposed in Jain et al. 2016.
     Inverse propensity :math:`q_j` of label :math:`j` is calculated as:
 
     .. math::
 
         c = (\\log n - 1)(b + 1)^a \\,, \\
-        q_j = 1 + c(n_j + b)^{-A} \\,,
+        q_j = 1 + c(n_j + b)^{-a} \\,,
 
-    where :math:`n` is total number of data points, :math:`n_j` is total number of data points for
-    and :math:`a` and :math:`b` are dataset specific parameters.
+    Here :math:`n` counts all examples, :math:`n_j` counts examples with label
+    :math:`j`, and :math:`a` and :math:`b` are dataset-specific parameters.
 
     Args:
         y: The binary labels matrix.
@@ -399,7 +391,7 @@ def jpv_inverse_propensities(y: Matrix, a: float = 0.55, b: float = 1.5) -> Dens
             - 1.5: otherwise
 
     Returns:
-        An vector the inverse label propensities.
+        A vector of inverse label propensities.
     """
     n = y.shape[0]
     counts = label_counts(y)

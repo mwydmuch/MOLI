@@ -1,0 +1,11 @@
+/* Keep the method comparison and long Python names readable on small screens. */
+.wy-table-responsive table td,
+.wy-table-responsive table th {
+    white-space: normal;
+}
+
+.rst-content .sig,
+.rst-content .sig .pre {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}

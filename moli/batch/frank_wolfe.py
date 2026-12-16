@@ -212,7 +212,7 @@ def predict_using_randomized_weighted_classifier(
         seed: The seed for the random selection of classifiers.
 
     Returns:
-        The binary prediction matrix: the shape and type of the matrix is the same as **y_proba**.
+        Binary predictions with the shape and backend of **y_proba**.
     """
     # Validate arguments
 
@@ -344,7 +344,7 @@ class RandomizedWeightedClassifier:
             seed: The seed for the random selection of classifiers.
 
         Returns:
-            The binary prediction matrix: the shape and type of the matrix is the same as **y_proba**.
+            Binary predictions with the shape and backend of **y_proba**.
         """
 
         # Additional arguments checks with nicer error messages
@@ -433,7 +433,7 @@ def find_classifier_using_fw(
 
     The algorithm iteratively calculates the gradient of the metric with respect to the confusion matrix and updates the randomized classifier accordingly.
     The step size is determined by the Frank-Wolfe algorithm, that can be either the standard step size :math:`2/(i + 1)` or can be searched for the best step size using the provided search algorithm.
-    The algorithm stops if the step size is smaller than the provided epsilon **alpha_tolerance** or the maximum number of iterations **max_iters** is reached.
+    The algorithm stops when the step size or improvement falls below its tolerance, or after **max_iters** iterations.
 
     Args:
         y_true: A 2D matrix of true labels of set that will be used to find the optimal classifier.
@@ -445,8 +445,10 @@ def find_classifier_using_fw(
         k: The budget of labels to predict for each instance.
            If equal to 0, this means that there is no budget constraint.
         max_iters: The maximum number of iterations.
-        init_classifier: The initial classifier, can be either "random", "top", or an initial weighted classifier with provided vectors of coeficients :math:`\boldsymbol{a}` and constants :math:`\boldsymbol{b}`.
+        init_classifier: The initial classifier, can be either "random", "top", or an initial weighted classifier with provided vectors of coefficients :math:`\boldsymbol{a}` and constants :math:`\boldsymbol{b}`.
         maximize: Whether to maximize or minimize the metric.
+        normalize_conf_matrix: Use confusion rates when true and counts otherwise.
+        tolerance: Minimum improvement required to continue iterating.
         metric_kwargs: Additional keyword arguments for the metric function.
         search_for_best_alpha: Whether to search for the best alpha (step size) in each iteration or to use standard Frank-Wolfe step size :math:`2/(i + 1)`, where :math:`i` is an iteration number.
                                Setting slows down the algorithm, but may help to find better solution if the metric is not convex.
@@ -460,7 +462,9 @@ def find_classifier_using_fw(
         return_meta: Whether to return meta data.
 
     Returns:
-        The randomized classifier: returned as :class:`RandomizedWeightedClassifier` If **return_meta** is True, additionally, a dictionary is returned, that contains the time taken to calculate the prediction, the number of iterations, and step sizes for each iteration and calculated metric values for each weighted classifier.
+        A :class:`RandomizedWeightedClassifier`. With ``return_meta=True``,
+        also returns a dictionary with elapsed time, iteration count,
+        step sizes and utility values.
 
     Pass a MOLI score such as macro_f1_score directly to infer its confusion
     metric, optimization direction and whether true negatives are needed.
@@ -757,7 +761,7 @@ def make_frank_wolfe_wrapper(
 
     find_classifier_for_metric_using_fw.__doc__ = f"""
     Optimize {metric_name} using Frank-Wolfe.
-    See :meth:`find_classifier_using_fw` for more details and a description of arguments.
+    See :func:`find_classifier_using_fw` for more details and a description of arguments.
     """
 
     return add_kwargs_to_signature(
@@ -846,7 +850,7 @@ def find_classifier_optimizing_mixed_instance_precision_and_macro_precision_usin
     """
     Find a randomized classifier that maximizes a metric using Frank-Wolfe algorithm
     with metric being a weighted average of instance precision and macro-averaged precision as the target metric.
-    See :meth:`find_classifier_using_fw` for more details and a description of arguments.
+    See :func:`find_classifier_using_fw` for more details and a description of arguments.
     """
 
     n, m = y_true.shape
@@ -875,7 +879,7 @@ def find_classifier_optimizing_mixed_instance_precision_and_macro_f1_score_using
     """
     Find a randomized classifier that maximizes a metric using Frank-Wolfe algorithm
     with metric being a weighted average of instance precision and macro-averaged f1 score as the target metric.
-    See :meth:`find_classifier_using_fw` for more details and a description of arguments.
+    See :func:`find_classifier_using_fw` for more details and a description of arguments.
     """
 
     n, m = y_true.shape
@@ -901,7 +905,7 @@ def find_classifier_optimizing_mixed_instance_precision_and_macro_recall_using_f
     """
     Find a randomized classifier that maximizes a metric using Frank-Wolfe algorithm
     with metric being a weighted average of instance precision and macro-averaged recall as the target metric.
-    See :meth:`find_classifier_using_fw` for more details and a description of arguments.
+    See :func:`find_classifier_using_fw` for more details and a description of arguments.
     """
 
     n, m = y_true.shape
@@ -925,7 +929,7 @@ def find_classifier_optimizing_mixed_macro_recall_and_macro_precision_using_fw(
     """
     Find a randomized classifier that maximizes a metric using Frank-Wolfe algorithm
     with metric being a weighted average of instance precision and macro-averaged precision as the target metric.
-    See :meth:`find_classifier_using_fw` for more details and a description of arguments.
+    See :func:`find_classifier_using_fw` for more details and a description of arguments.
     """
 
     n, m = y_true.shape

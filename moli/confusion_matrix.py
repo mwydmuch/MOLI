@@ -303,12 +303,12 @@ def calculate_tp(
     Args:
         y_true: The true labels.
         y_pred: The predicted labels.
-        normalize: Whether to normalize the confusion matrix, resulting the rates instead of counts.
-        axis: The axis along which to calculate the confusion matrix.
-        dtype: The data type of the output, if None, the same as y_true.
+        normalize: Divide counts by the number of entries along the selected axis.
+        axis: Use 0 for per-label results or 1 for per-example results.
+        dtype: Optional data type for accumulating counts.
 
     Returns:
-        The number of vector of false positives counts or rates.
+        A vector of true positive counts or rates.
     """
     return _calculate_conf_mat_entry(
         y_true,
@@ -334,12 +334,12 @@ def calculate_fp(
     Args:
         y_true: The true labels.
         y_pred: The predicted labels.
-        normalize: Whether to normalize the confusion matrix, resulting the rates instead of counts.
-        axis: The axis along which to calculate the confusion matrix.
-        dtype: The data type of the output, if None, the same as y_true.
+        normalize: Divide counts by the number of entries along the selected axis.
+        axis: Use 0 for per-label results or 1 for per-example results.
+        dtype: Optional data type for accumulating counts.
 
     Returns:
-        The number of vector of false positives counts or rates.
+        A vector of false positive counts or rates.
     """
     return _calculate_conf_mat_entry(
         y_true,
@@ -365,12 +365,12 @@ def calculate_fn(
     Args:
         y_true: The true labels.
         y_pred: The predicted labels.
-        normalize: Whether to normalize the confusion matrix, resulting the rates instead of counts.
-        axis: The axis along which to calculate the confusion matrix.
-        dtype: The data type of the output, if None, the same as y_true.
+        normalize: Divide counts by the number of entries along the selected axis.
+        axis: Use 0 for per-label results or 1 for per-example results.
+        dtype: Optional data type for accumulating counts.
 
     Returns:
-        The number of vector of false negatives counts or rates.
+        A vector of false negative counts or rates.
     """
     return _calculate_conf_mat_entry(
         y_true,
@@ -397,10 +397,10 @@ def calculate_confusion_matrix(
     Args:
         y_true: The true labels.
         y_pred: The predicted labels.
-        normalize: Whether to normalize the confusion matrix, resulting the rates instead of counts.
+        normalize: Divide counts by the number of entries along the selected axis.
         skip_tn: Whether to skip calculating true negatives, as they may not be always needed.
-        axis: The axis along which to calculate the confusion matrix.
-        dtype: The data type of the output, if None, the same as y_true.
+        axis: Use 0 for per-label results or 1 for per-example results.
+        dtype: Optional data type for accumulating counts.
 
     Returns:
         The confusion matrix.

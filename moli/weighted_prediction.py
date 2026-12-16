@@ -122,7 +122,8 @@ def predict_weighted_per_instance(
         return_weights: Include the weights **a** and **b** in the metadata.
 
     Returns:
-        The binary prediction matrix: the shape and type of the matrix is the same as **y_proba**. If **return_meta** is True, additionally, a dictionary is returned, that contains the time taken to calculate the prediction.
+        Predictions with the shape and backend of **y_proba**.
+        With ``return_meta=True``, also returns a dictionary with elapsed time.
     """
 
     # Arguments validation
@@ -208,7 +209,7 @@ def predict_top_k(
 ) -> Union[Matrix, Tuple[Matrix, dict]]:
     r"""
     Predicts the top **k** labels for each instance (row) in a provided matrix of conditional probabilities estimates of labels :math:`\eta` (**y_proba**).
-    This is optimal inference strategy for precision at k and nDCG at k.
+    This maximizes expected precision at k.
     It is equivalent to calling ``predict_weighted_per_instance(y_proba, k=k, a=None, b=None, return_meta=return_meta)``.
 
     Args:
@@ -253,9 +254,11 @@ def predict_optimizing_macro_recall(
         keep_scores: Whether to keep the scores in the output prediction matrix instead of 1.
         dtype: The data type for the output matrix, if equal to None, the data type of **y_proba** will be used.
         return_meta: Whether to return metadata.
+        return_weights: Include the weights in the metadata.
 
     Returns:
-        The binary prediction matrix: with up to **k** labels in each row, the shape and type of the matrix is the same as **y_proba**. If **return_meta** is True, additionally, a dictionary is returned, that contains the time taken to calculate the prediction.
+        Predictions with the shape and backend of **y_proba**.
+        With ``return_meta=True``, also returns a dictionary with elapsed time.
     """
     if priors.shape != y_proba.shape[-1:]:
         raise ValueError("priors must have one entry per label")
@@ -295,7 +298,8 @@ def predict_optimizing_macro_balanced_accuracy(
         return_meta: Whether to return meta data.
 
     Returns:
-        The binary prediction matrix: the shape and type of the matrix is the same as **y_proba**. If **return_meta** is True, additionally, a dictionary is returned, that contains the time taken to calculate the prediction.
+        Predictions with the shape and backend of **y_proba**.
+        With ``return_meta=True``, also returns a dictionary with elapsed time.
     """
     if priors.shape != y_proba.shape[-1:]:
         raise ValueError("priors must have one entry per label")
@@ -324,7 +328,7 @@ def predict_log_weighted_per_instance(
     .. math::
         a = -\log (\pi + \epsilon)
 
-    where :math:`\pi` (**priors**) is the prior probability of each label, :math:`\beta` (beta) is power parameter and :math:`\epsilon` (**epsilon**) is a small value to avoid domain error.
+    where :math:`\pi` (**priors**) is the prior probability of each label and :math:`\epsilon` keeps the logarithm defined at zero.
 
     It is equivalent to calling ``predict_weighted_per_instance(y_proba, k=k, a=-log(priors + epsilon), return_meta=return_meta)``.
 
@@ -336,9 +340,11 @@ def predict_log_weighted_per_instance(
         keep_scores: Whether to keep the scores in the output prediction matrix instead of 1.
         dtype: The data type for the output matrix, if equal to None, the data type of **y_proba** will be used.
         return_meta: Whether to return meta data.
+        return_weights: Include the weights in the metadata.
 
-    Result
-        The binary prediction matrix: with up to **k** labels in each row, the shape and type of the matrix is the same as **y_proba**. If **return_meta** is True, additionally, a dictionary is returned, that contains the time taken to calculate the prediction.
+    Returns:
+        Predictions with the shape and backend of **y_proba**.
+        With ``return_meta=True``, also returns a dictionary with elapsed time.
     """
 
     if priors.shape != y_proba.shape[-1:]:
@@ -389,9 +395,11 @@ def predict_power_law_weighted_per_instance(
         keep_scores: Whether to keep the scores in the output prediction matrix instead of 1.
         dtype: The data type for the output matrix, if equal to None, the data type of **y_proba** will be used.
         return_meta: Whether to return meta data.
+        return_weights: Include the weights in the metadata.
 
-    Result
-        The binary prediction matrix: with up to **k** labels in each row, the shape and type of the matrix is the same as **y_proba**. If **return_meta** is True, additionally, a dictionary is returned, that contains the time taken to calculate the prediction.
+    Returns:
+        Predictions with the shape and backend of **y_proba**.
+        With ``return_meta=True``, also returns a dictionary with elapsed time.
     """
     if priors.shape != y_proba.shape[-1:]:
         raise ValueError("priors must have one entry per label")
@@ -417,20 +425,18 @@ def predict_optimizing_instance_precision(
 ) -> Union[Matrix, Tuple[Matrix, dict]]:
     r"""
     Predicts the top **k** labels for each instance (row) in a provided matrix of conditional probabilities estimates of labels :math:`\eta` (**y_proba**).
-    This is optimal inference strategy for precision at k and nDCG at k.
+    This maximizes expected precision at k.
 
     Args:
         y_proba: A 2D matrix of conditional probabilities for each label.
         k: The number of labels to predict for each instance.
-        priors: The prior probabilities for each label.
-        beta: The power parameter.
-        epsilon: A small value to avoid division by zero when calculating inverse of priors.
         keep_scores: Whether to keep the scores in the output prediction matrix instead of 1.
         dtype: The data type for the output matrix, if equal to None, the data type of **y_proba** will be used.
         return_meta: Whether to return meta data.
 
-    Result
-        The binary prediction matrix: with up to **k** labels in each row, the shape and type of the matrix is the same as **y_proba**. If **return_meta** is True, additionally, a dictionary is returned, that contains the time taken to calculate the prediction.
+    Returns:
+        Predictions with the shape and backend of **y_proba**.
+        With ``return_meta=True``, also returns a dictionary with elapsed time.
     """
     if k <= 0:
         raise ValueError("k must be > 0")
@@ -451,7 +457,21 @@ def predict_optimizing_instance_propensity_scored_precision(
     return_weights: bool = False,
 ) -> Union[Matrix, Tuple[Matrix, dict]]:
     r"""
-    Predicts the top **k** labels for each instance (row) in provided matrix of conditional probabilities estimates of labels :math:`\eta` (**y_proba**) weighted by provided inverse propensity scores (**inverse_propensities**).
+    Rank labels by estimated probability times inverse propensity.
+
+    Args:
+        y_proba: A matrix of label probabilities.
+        k: The number of labels to select per example.
+        inverse_propensities: Optional vector of inverse propensities.
+        propensities: Per-label propensities used if inverse propensities are omitted.
+        keep_scores: Keep weighted scores for selected labels.
+        dtype: Optional output data type.
+        return_meta: Return metadata with the predictions.
+        return_weights: Include the weights in the metadata.
+
+    Returns:
+        Predictions with the shape and backend of **y_proba**.
+        With ``return_meta=True``, also returns a dictionary with elapsed time.
     """
 
     if inverse_propensities is not None:
